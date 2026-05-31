@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Code Review Report — {{TARGET_NAME}}</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#1e293b; --panel2:#273449; --ink:#e2e8f0; --muted:#94a3b8;
+    --accent:#38bdf8; --accent2:#0ea5e9;
+    --crit:#ef4444; --high:#f97316; --med:#eab308; --low:#3b82f6; --info:#64748b;
+    --ok:#22c55e; --border:#334155; --code:#0b1220;
+    --sec:#8b5cf6; --cpx:#06b6d4; --dev:#f59e0b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+  header{position:sticky;top:0;z-index:10;background:linear-gradient(180deg,#0f172a 0%,#111c35 100%);border-bottom:1px solid var(--border);padding:14px 22px;box-shadow:0 2px 10px rgba(0,0,0,0.4)}
+  h1{margin:0;font-size:18px}
+  h2{margin:22px 22px 8px;font-size:16px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em}
+  .sub{color:var(--muted);font-size:13px;margin-top:4px}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .stats{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;margin-top:10px}
+  .pill{padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--panel)}
+  .pill.toggle{cursor:pointer;transition:all 0.2s;user-select:none}
+  .pill.toggle:hover{transform:scale(1.05)}
+  .pill.toggle.off{opacity:0.35;filter:grayscale(0.7)}
+  /* Severity pills */
+  .pill.crit{border-color:var(--crit);color:#fecaca}
+  .pill.high{border-color:var(--high);color:#fed7aa}
+  .pill.med{border-color:var(--med);color:#fef08a}
+  .pill.low{border-color:var(--low);color:#bfdbfe}
+  .pill.info-sev{border-color:var(--info);color:#cbd5e1}
+  .pill.ok{border-color:var(--ok);color:#bbf7d0}
+  /* Domain pills */
+  .pill.dom-sec{border-color:var(--sec);color:#c4b5fd}
+  .pill.dom-cpx{border-color:var(--cpx);color:#a5f3fc}
+  .pill.dom-dev{border-color:var(--dev);color:#fde68a}
+
+  .btn{padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--panel);color:var(--ink);cursor:pointer;font-size:13px}
+  .btn:hover{background:var(--panel2)}
+  .btn.primary{background:var(--accent2);border-color:var(--accent2);color:#fff}
+  .btn.primary:hover{background:var(--accent)}
+  .btn.ghost{background:transparent}
+  .filters{padding:10px 22px;background:var(--panel);border-bottom:1px solid var(--border);display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:13px}
+  .filters label{display:flex;align-items:center;gap:6px}
+  select,input[type=text]{background:var(--panel2);color:var(--ink);border:1px solid var(--border);padding:6px 10px;border-radius:6px;font-size:13px}
+  main{padding:14px 22px 80px}
+
+  /* Control cards */
+  .ctrl{background:var(--panel);border:1px solid var(--border);border-radius:10px;margin:10px 0;overflow:hidden}
+  .ctrl.sel{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
+  .ctrl-head{padding:12px 16px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;gap:12px}
+  .ctrl-head:hover{background:var(--panel2)}
+  .ctrl-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .ctrl-id{font-family:ui-monospace,monospace;font-weight:600}
+  .ctrl-name{font-weight:500}
+  .sev{font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;text-transform:uppercase;letter-spacing:0.05em}
+  .sev.CRITICAL{background:var(--crit);color:#fff}
+  .sev.HIGH{background:var(--high);color:#fff}
+  .sev.MEDIUM{background:var(--med);color:#111}
+  .sev.LOW{background:var(--low);color:#fff}
+  .sev.INFORMATIONAL{background:var(--info);color:#fff}
+  .domain-tag{font-size:11px;padding:2px 8px;border-radius:4px;font-weight:600}
+  .domain-tag.SEC{background:var(--sec);color:#fff}
+  .domain-tag.CPX{background:var(--cpx);color:#111}
+  .domain-tag.DEV{background:var(--dev);color:#111}
+  .source-marks{font-size:11px;color:var(--accent);font-family:ui-monospace,monospace}
+  .lang-tag{font-size:10px;color:var(--muted);background:var(--panel2);padding:2px 6px;border-radius:3px}
+  .selected-badge{font-size:11px;color:var(--ok);font-weight:600}
+
+  .ctrl-body{padding:0 16px 16px;border-top:1px solid var(--border);display:none}
+  .ctrl.open .ctrl-body{display:block}
+  .meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px 14px;font-size:12px;color:var(--muted);margin:10px 0}
+  .meta-grid b{color:var(--ink);font-weight:500}
+  .section-title{font-size:12px;text-transform:uppercase;color:var(--muted);letter-spacing:0.08em;margin:14px 0 6px}
+  .finding,.statement{background:var(--panel2);padding:10px 12px;border-radius:6px;font-size:13px}
+  .code-excerpt{background:var(--code);border:1px solid var(--border);border-radius:6px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;white-space:pre;overflow-x:auto;margin:6px 0}
+  .code-excerpt .line-num{color:var(--info);user-select:none;margin-right:12px}
+  .code-excerpt .highlight{background:rgba(239,68,68,0.15);display:block;margin:0 -10px;padding:0 10px}
+  .worst-case{background:var(--panel2);border-left:3px solid var(--crit);padding:8px 12px;border-radius:4px;font-size:12px;color:#fca5a5;margin:8px 0}
+  .worst-case b{color:var(--crit)}
+  .source-ref{font-size:11px;color:var(--accent);margin-top:4px}
+
+  /* Mitigations */
+  .mit-list{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+  .mit{border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--panel2)}
+  .mit.chosen{border-color:var(--accent);background:#1e2e48}
+  .mit-header{display:flex;align-items:flex-start;gap:10px}
+  .mit-header input{margin-top:4px}
+  .mit-label{font-weight:500}
+  .mit-summary{font-size:13px;color:var(--muted);margin-top:2px}
+  .mit-actions{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+  .artifact{margin-top:10px;background:var(--code);border:1px solid var(--border);border-radius:6px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;white-space:pre;overflow-x:auto;display:none}
+  .artifact.show{display:block}
+  .artifact-head{display:flex;justify-content:space-between;align-items:center;font-family:-apple-system,sans-serif;margin-bottom:6px;color:var(--muted);font-size:11px}
+  .artifact-file{color:var(--accent)}
+
+  /* Complexity summary */
+  .metrics-table{width:100%;border-collapse:collapse;font-size:12px;margin:10px 0}
+  .metrics-table th{background:var(--panel2);color:var(--muted);text-transform:uppercase;font-size:11px;letter-spacing:0.05em;padding:8px 10px;text-align:left;border-bottom:1px solid var(--border)}
+  .metrics-table td{padding:8px 10px;border-bottom:1px solid var(--border)}
+  .metrics-table tr:hover{background:var(--panel2)}
+  .metric-bad{color:var(--crit);font-weight:600}
+  .metric-warn{color:var(--med);font-weight:600}
+  .metric-ok{color:var(--ok)}
+
+  /* Legend */
+  .legend{background:var(--panel);border:1px solid var(--border);border-radius:10px;margin:20px 0;padding:16px;font-size:12px}
+  .legend h3{color:var(--accent);font-size:14px;margin-bottom:12px}
+  .legend-item{display:grid;grid-template-columns:40px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)}
+  .legend-item:last-child{border-bottom:none}
+  .legend-mark{color:var(--accent);font-family:ui-monospace,monospace;font-weight:700;font-size:14px}
+  .legend-desc{color:var(--muted)}
+  .legend-desc b{color:var(--ink)}
+
+  /* Modal */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,0.75);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
+  .overlay.show{display:flex}
+  .modal{background:var(--panel);border:1px solid var(--border);border-radius:10px;width:100%;max-width:900px;max-height:85vh;display:flex;flex-direction:column;overflow:hidden}
+  .modal header{position:static;padding:14px 18px;background:var(--panel2)}
+  .modal .body{padding:14px 18px;overflow-y:auto}
+  .modal .footer{padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+
+  .note{font-size:12px;color:var(--muted);margin:8px 22px 0;padding:10px 12px;background:var(--panel2);border-left:3px solid var(--accent);border-radius:4px}
+  .bulk{display:flex;gap:8px;flex-wrap:wrap}
+  @media (max-width:600px){.stats{font-size:11px}.btn{padding:7px 10px;font-size:12px}}
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     TEMPLATE INSTRUCTIONS:
+     Replace {{PLACEHOLDERS}} with actual data when generating.
+     The CONTROLS array should contain the findings data.
+     The LEGEND array should contain the 12 source references.
+     ============================================================ -->
+
+<header>
+  <div class="topbar">
+    <div>
+      <h1>Code Review Report</h1>
+      <div class="sub">{{TARGET_NAME}} · {{LANGUAGE_LIST}} · {{TOTAL_CONTROLS}} controls tested · select a mitigation for each finding and export a remediation bundle</div>
+    </div>
+    <div class="bulk">
+      <button class="btn" id="expandAll">Expand all</button>
+      <button class="btn" id="collapseAll">Collapse all</button>
+      <button class="btn" id="clearSel">Clear selections</button>
+      <button class="btn primary" id="reviewBtn">Review &amp; Export (<span id="selCount">0</span>/{{NON_COMPLIANT_COUNT}})</button>
+    </div>
+  </div>
+  <!-- Severity toggle pills -->
+  <div class="stats">
+    <span class="pill crit toggle" data-sev="CRITICAL">🔴 {{CRIT_COUNT}} Critical</span>
+    <span class="pill high toggle" data-sev="HIGH">🟠 {{HIGH_COUNT}} High</span>
+    <span class="pill med toggle" data-sev="MEDIUM">🟡 {{MED_COUNT}} Medium</span>
+    <span class="pill low toggle" data-sev="LOW">🔵 {{LOW_COUNT}} Low</span>
+    <span class="pill info-sev toggle" data-sev="INFORMATIONAL">⚪ {{INFO_COUNT}} Informational</span>
+    <span class="pill ok" id="progressPill">0 selected</span>
+  </div>
+  <!-- Domain toggle pills -->
+  <div class="stats">
+    <span class="pill dom-sec toggle" data-dom="SEC">🔒 Secure Code</span>
+    <span class="pill dom-cpx toggle" data-dom="CPX">📐 Complexity</span>
+    <span class="pill dom-dev toggle" data-dom="DEV">🔧 Dev Practices</span>
+  </div>
+</header>
+
+<div class="note">
+  <b>How this works:</b> Each finding has candidate mitigations with pre-generated <em>remediation artifacts</em> (code fixes, config patches). Select a radio button to choose your approach. <em>Preview artifact</em> shows the fix. <em>Export artifact</em> downloads the file. <em>Review &amp; Export</em> compiles a bundle. Source marks (e.g., ²⁵⁹) reference the <b>Legend</b> at the bottom &mdash; scroll down or click "Show Legend" to see full framework citations. <b>No files are modified by this page.</b>
+</div>
+
+<div class="filters">
+  <label>Severity
+    <select id="fSev"><option value="">All</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option><option>INFORMATIONAL</option></select>
+  </label>
+  <label>Domain
+    <select id="fDom"><option value="">All</option><option value="SEC">Secure Code</option><option value="CPX">Complexity</option><option value="DEV">Dev Practices</option></select>
+  </label>
+  <label>Family
+    <select id="fFam"><option value="">All</option></select>
+  </label>
+  <label>Language
+    <select id="fLang"><option value="">All</option></select>
+  </label>
+  <label>Status
+    <select id="fStatus"><option value="">All</option><option value="sel">Mitigation selected</option><option value="unsel">No selection</option></select>
+  </label>
+  <label>Search
+    <input type="text" id="fTxt" placeholder="keyword…" style="width:180px">
+  </label>
+</div>
+
+<main id="list"></main>
+
+<!-- Complexity Summary Section -->
+<div id="cpxSummary" style="padding:0 22px 20px">
+  <h2>Complexity Analysis Summary</h2>
+  <div id="cpxMetrics"></div>
+</div>
+
+<!-- Legend Section -->
+<div style="padding:0 22px 40px">
+  <div class="legend" id="legendSection">
+    <h3>📚 Legend — Source Framework References</h3>
+    <div id="legendItems"></div>
+  </div>
+</div>
+
+<!-- Export Modal -->
+<div class="overlay" id="modal">
+  <div class="modal">
+    <header><b>Review remediation bundle</b><div class="sub" id="mCount"></div></header>
+    <div class="body" id="mBody"></div>
+    <div class="footer">
+      <button class="btn ghost" id="mClose">Cancel</button>
+      <button class="btn" id="mCopy">Copy Markdown</button>
+      <button class="btn" id="mJson">Download JSON</button>
+      <button class="btn primary" id="mDownload">Download Markdown</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   DATA — Replace with actual findings when generating report.
+   Each control in CONTROLS has:
+     id, name, domain ("SEC"|"CPX"|"DEV"), family, severity,
+     languages (array), cia (array, empty for CPX/DEV),
+     sources (string, e.g. "²⁵⁹"), cwe (string or ""),
+     finding (string), filePath (string), lineNum (number),
+     codeExcerpt (string), worstCase (string, for SEC CRIT/HIGH),
+     metricValue (number, for CPX), metricThreshold (number, for CPX),
+     mitigations (array of {label, summary, artifact:{file,lang,body}})
+   ========================================================= */
+const CONTROLS = [
+  /* {{CONTROLS_DATA}} — replace with generated findings array */
+];
+
+/* Legend data — 12 source references */
+const LEGEND = [
+  {mark:"¹", name:"OWASP ASVS 5.0", year:"2025", desc:"Application Security Verification Standard. Comprehensive security requirements across 17 chapters. Released at Global AppSec EU Barcelona 2025."},
+  {mark:"²", name:"CWE Top 25", year:"2025", desc:"Common Weakness Enumeration by MITRE/CISA. The 25 most dangerous software weaknesses based on 39,080 CVE entries (Jun 2024–Jun 2025)."},
+  {mark:"³", name:"SEI CERT Secure Coding", year:"Current", desc:"Carnegie Mellon SEI coding rules for C, C++, and Java. Language-specific rules preventing undefined behaviour, memory errors, and security weaknesses."},
+  {mark:"⁴", name:"NIST SSDF SP 800-218 Rev 1", year:"Dec 2025", desc:"Secure Software Development Framework. Practices for preparing, protecting, producing, and responding to vulnerabilities in software."},
+  {mark:"⁵", name:"OWASP Top 10", year:"2025", desc:"Top web application security risks. Broken Access Control (#1), Security Misconfiguration (#2), Supply Chain Failures among leading entries."},
+  {mark:"⁶", name:"ISO/IEC 25010", year:"2023", desc:"Software quality model. Defines maintainability (modularity, reusability, analysability, modifiability, testability) and reliability characteristics."},
+  {mark:"⁷", name:"McCabe Cyclomatic Complexity", year:"1976", desc:"Measures linearly independent paths through code. Industry threshold: ≤10 per function; >15 = high risk. Thomas McCabe, IEEE TSE."},
+  {mark:"⁸", name:"Cognitive Complexity", year:"2017", desc:"SonarSource metric by G. Ann Campbell. Measures human readability; penalizes nesting more heavily than flat structures."},
+  {mark:"⁹", name:"OWASP Secure Coding Practices", year:"2024", desc:"Quick Reference Guide. Checklist covering input validation, output encoding, auth, session management, crypto, error handling, data protection."},
+  {mark:"¹⁰", name:"Rust Safety Model", year:"Current", desc:"Rust Reference and Rustonomicon. Ownership, borrowing, and lifetime system provides compile-time memory safety. unsafe blocks require manual verification."},
+  {mark:"¹¹", name:"PEP Standards", year:"Current", desc:"Python Enhancement Proposals: PEP 8 (style), PEP 484 (type hints), PEP 526 (variable annotations), PEP 257 (docstrings)."},
+  {mark:"¹²", name:"NIST SP 800-53 Rev 5", year:"Current", desc:"Security and Privacy Controls. Comprehensive catalogue covering access control, audit, configuration management, identification, incident response, system protection."}
+];
+
+/* =========================================================
+   RUNTIME
+   ========================================================= */
+const list = document.getElementById('list');
+
+/* Populate family dropdown */
+const fams = Array.from(new Set(CONTROLS.map(c => c.family))).sort();
+const fFam = document.getElementById('fFam');
+fams.forEach(f => { const o = document.createElement('option'); o.value = o.textContent = f; fFam.appendChild(o); });
+
+/* Populate language dropdown */
+const langs = Array.from(new Set(CONTROLS.flatMap(c => c.languages))).sort();
+const fLang = document.getElementById('fLang');
+langs.forEach(l => { const o = document.createElement('option'); o.value = o.textContent = l; fLang.appendChild(o); });
+
+/* Render legend */
+const legendItems = document.getElementById('legendItems');
+LEGEND.forEach(l => {
+  legendItems.innerHTML += `<div class="legend-item"><span class="legend-mark">${l.mark}</span><div class="legend-desc"><b>${l.name}</b> (${l.year}) — ${l.desc}</div></div>`;
+});
+
+const state = {
+  selections: {},
+  sevFilters: new Set(['CRITICAL','HIGH','MEDIUM','LOW','INFORMATIONAL']),
+  domFilters: new Set(['SEC','CPX','DEV'])
+};
+
+function esc(s){ return String(s).replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c])); }
+
+/* Severity pill toggle handlers */
+document.querySelectorAll('.pill.toggle[data-sev]').forEach(pill => {
+  pill.addEventListener('click', () => {
+    const sev = pill.dataset.sev;
+    if (state.sevFilters.has(sev)) { state.sevFilters.delete(sev); pill.classList.add('off'); }
+    else { state.sevFilters.add(sev); pill.classList.remove('off'); }
+    render();
+  });
+});
+
+/* Domain pill toggle handlers */
+document.querySelectorAll('.pill.toggle[data-dom]').forEach(pill => {
+  pill.addEventListener('click', () => {
+    const dom = pill.dataset.dom;
+    if (state.domFilters.has(dom)) { state.domFilters.delete(dom); pill.classList.add('off'); }
+    else { state.domFilters.add(dom); pill.classList.remove('off'); }
+    render();
+  });
+});
+
+function render() {
+  const sev = document.getElementById('fSev').value;
+  const dom = document.getElementById('fDom').value;
+  const fam = document.getElementById('fFam').value;
+  const lang = document.getElementById('fLang').value;
+  const sts = document.getElementById('fStatus').value;
+  const txt = document.getElementById('fTxt').value.trim().toLowerCase();
+  list.innerHTML = '';
+  let shown = 0;
+  for (const c of CONTROLS) {
+    /* Severity filters — pill toggles + dropdown */
+    if (sev && c.severity !== sev) continue;
+    if (!sev && !state.sevFilters.has(c.severity)) continue;
+    /* Domain filters — pill toggles + dropdown */
+    if (dom && c.domain !== dom) continue;
+    if (!dom && !state.domFilters.has(c.domain)) continue;
+    if (fam && c.family !== fam) continue;
+    if (lang && !c.languages.includes(lang)) continue;
+    const sel = c.id in state.selections;
+    if (sts === 'sel'   && !sel) continue;
+    if (sts === 'unsel' &&  sel) continue;
+    if (txt) {
+      const hay = (c.id + ' ' + c.name + ' ' + c.finding + ' ' + (c.cwe||'')).toLowerCase();
+      if (!hay.includes(txt)) continue;
+    }
+    shown++;
+    list.appendChild(cardFor(c));
+  }
+  if (shown === 0) {
+    const d = document.createElement('div'); d.className='note'; d.textContent='No controls match the current filters.';
+    list.appendChild(d);
+  }
+  updateCounts();
+}
+
+function cardFor(c) {
+  const div = document.createElement('div');
+  div.className = 'ctrl' + (c.id in state.selections ? ' sel' : '');
+  const selectedIdx = state.selections[c.id];
+  const selectedLabel = selectedIdx != null ? c.mitigations[selectedIdx].label : '';
+  const domainClass = c.domain;
+  const ciaStr = c.cia && c.cia.length ? c.cia.join(', ') : '—';
+  div.innerHTML = `
+    <div class="ctrl-head">
+      <div class="ctrl-title">
+        <span class="ctrl-id">${esc(c.id)}</span>
+        <span class="ctrl-name">${esc(c.name)}</span>
+        <span class="source-marks">${c.sources}</span>
+        <span class="sev ${c.severity}">${c.severity}</span>
+        <span class="domain-tag ${domainClass}">${domainClass}</span>
+        ${c.languages.map(l => `<span class="lang-tag">${esc(l)}</span>`).join('')}
+        ${selectedIdx != null ? `<span class="selected-badge">✓ ${esc(selectedLabel)}</span>` : ''}
+      </div>
+      <div><button class="btn ghost" data-act="toggle">Details ▾</button></div>
+    </div>
+    <div class="ctrl-body">
+      <div class="meta-grid">
+        <div><b>Domain:</b> ${esc(c.domain)}</div>
+        <div><b>Family:</b> ${esc(c.family)}</div>
+        <div><b>CIA:</b> ${ciaStr}</div>
+        ${c.cwe ? `<div><b>CWE:</b> ${esc(c.cwe)}</div>` : ''}
+        <div><b>Sources:</b> ${c.sources}</div>
+        <div><b>Languages:</b> ${c.languages.join(', ')}</div>
+      </div>
+      <div class="section-title">What was found</div>
+      <div class="finding">${esc(c.finding)}${c.filePath ? `<div class="source-ref">📄 ${esc(c.filePath)}${c.lineNum ? `, line ${c.lineNum}` : ''}</div>` : ''}</div>
+      ${c.codeExcerpt ? `<div class="section-title">Code excerpt</div><div class="code-excerpt">${esc(c.codeExcerpt)}</div>` : ''}
+      ${c.worstCase ? `<div class="section-title">⚠️ Worst-case if unpatched</div><div class="worst-case"><b>Risk:</b> ${esc(c.worstCase)}</div>` : ''}
+      ${c.metricValue != null ? `<div class="section-title">📊 Metric</div><div class="finding">Value: <b class="${c.metricValue > c.metricThreshold ? 'metric-bad' : 'metric-ok'}">${c.metricValue}</b> / Threshold: ${c.metricThreshold}</div>` : ''}
+      <div class="section-title">Candidate mitigations — pick one</div>
+      <div class="mit-list">
+        ${c.mitigations.map((m, i) => `
+          <div class="mit${state.selections[c.id]===i?' chosen':''}" data-mit-idx="${i}">
+            <label class="mit-header">
+              <input type="radio" name="mit-${c.id}" value="${i}" ${state.selections[c.id]===i?'checked':''}>
+              <div>
+                <div class="mit-label">${esc(m.label)}</div>
+                <div class="mit-summary">${esc(m.summary)}</div>
+              </div>
+            </label>
+            <div class="mit-actions">
+              <button class="btn" data-act="preview" data-idx="${i}">Preview artifact</button>
+              <button class="btn" data-act="copy" data-idx="${i}">Copy artifact</button>
+              <button class="btn" data-act="export" data-idx="${i}">Export artifact</button>
+            </div>
+            <div class="artifact" id="art-${c.id}-${i}"><div class="artifact-head"><span class="artifact-file">${esc(m.artifact.file)}</span><span>${esc(m.artifact.lang)}</span></div>${esc(m.artifact.body)}</div>
+          </div>`).join('')}
+      </div>
+    </div>`;
+  return div;
+}
+
+/* Event handlers */
+list.addEventListener('click', (e) => {
+  const t = e.target;
+  const card = t.closest('.ctrl');
+  if (!card) return;
+  const cid = card.querySelector('.ctrl-id')?.textContent;
+  const c = CONTROLS.find(x => x.id === cid);
+  if (!c) return;
+  const act = t.dataset && t.dataset.act;
+  /* Entire ctrl-head bar is clickable for open/close */
+  const head = t.closest('.ctrl-head');
+  if (head && !act && !t.closest('button') && !t.closest('a') && !t.closest('input')) {
+    card.classList.toggle('open'); return;
+  }
+  if (act === 'toggle') { card.classList.toggle('open'); return; }
+  if (act === 'preview') {
+    const i = +t.dataset.idx;
+    const a = card.querySelector(`#art-${cid}-${i}`);
+    if (a) a.classList.toggle('show');
+    return;
+  }
+  if (act === 'copy') {
+    const i = +t.dataset.idx;
+    const m = c.mitigations[i];
+    navigator.clipboard.writeText(`# ${m.artifact.file}\n${m.artifact.body}`).then(
+      () => { t.textContent = 'Copied!'; setTimeout(()=>t.textContent='Copy artifact', 1200); },
+      () => { t.textContent = 'Copy failed'; }
+    );
+    return;
+  }
+  if (act === 'export') {
+    const i = +t.dataset.idx;
+    const m = c.mitigations[i];
+    const content = `# ${m.artifact.file}\n# Language: ${m.artifact.lang}\n# Control: ${c.id} — ${c.name}\n# Mitigation: ${m.label}\n\n${m.artifact.body}`;
+    downloadFile(m.artifact.file, content, 'text/plain');
+    t.textContent = 'Exported!'; setTimeout(() => t.textContent = 'Export artifact', 1200);
+    return;
+  }
+});
+
+list.addEventListener('change', (e) => {
+  if (e.target.matches('input[type=radio][name^="mit-"]')) {
+    const cid = e.target.name.slice(4);
+    state.selections[cid] = +e.target.value;
+    render();
+  }
+});
+
+document.getElementById('fSev').addEventListener('change', render);
+document.getElementById('fDom').addEventListener('change', render);
+document.getElementById('fFam').addEventListener('change', render);
+document.getElementById('fLang').addEventListener('change', render);
+document.getElementById('fStatus').addEventListener('change', render);
+document.getElementById('fTxt').addEventListener('input', render);
+document.getElementById('expandAll').addEventListener('click', () => { document.querySelectorAll('.ctrl').forEach(el => el.classList.add('open')); });
+document.getElementById('collapseAll').addEventListener('click', () => { document.querySelectorAll('.ctrl').forEach(el => el.classList.remove('open')); });
+document.getElementById('clearSel').addEventListener('click', () => { if (confirm('Clear all selections?')) { state.selections = {}; render(); }});
+
+function updateCounts() {
+  const n = Object.keys(state.selections).length;
+  document.getElementById('selCount').textContent = n;
+  document.getElementById('progressPill').textContent = n + ' selected';
+}
+
+/* Review / Export modal */
+const modal = document.getElementById('modal');
+document.getElementById('reviewBtn').addEventListener('click', () => {
+  const selected = CONTROLS.filter(c => c.id in state.selections).map(c => ({ c, m: c.mitigations[state.selections[c.id]] }));
+  if (selected.length === 0) { alert('Select at least one mitigation first.'); return; }
+  document.getElementById('mCount').textContent = selected.length + ' of ' + CONTROLS.length + ' findings have a chosen mitigation';
+  document.getElementById('mBody').innerHTML = selected.map(({c,m}) => `
+    <div style="border-bottom:1px solid var(--border);padding:8px 0">
+      <div><b>${esc(c.id)}</b> — ${esc(c.name)} <span class="source-marks">${c.sources}</span> <span class="sev ${c.severity}">${c.severity}</span> <span class="domain-tag ${c.domain}">${c.domain}</span></div>
+      <div class="mit-summary"><b>Chosen:</b> ${esc(m.label)}</div>
+      <div class="mit-summary">${esc(m.summary)}</div>
+      <div class="mit-summary" style="color:var(--accent)">${esc(m.artifact.file)} · ${esc(m.artifact.lang)}</div>
+    </div>`).join('');
+  modal.classList.add('show');
+});
+document.getElementById('mClose').addEventListener('click', () => modal.classList.remove('show'));
+modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('show'); });
+
+function bundleMarkdown() {
+  const selected = CONTROLS.filter(c => c.id in state.selections).map(c => ({ c, m: c.mitigations[state.selections[c.id]] }));
+  const now = new Date().toISOString();
+  let md = `# Code Review Remediation Bundle\n\nGenerated: ${now}\nFindings with chosen mitigation: ${selected.length} / ${CONTROLS.length}\n\n`;
+  md += `> Review each artifact carefully before applying. Artifacts are reference templates — paths, dependency versions, and integration points may need adjustment for your codebase.\n\n`;
+  md += `## Summary\n\n| ID | Name | Sources | Severity | Domain | Chosen mitigation |\n|---|---|---|---|---|---|\n`;
+  for (const { c, m } of selected) md += `| ${c.id} | ${c.name} | ${c.sources} | ${c.severity} | ${c.domain} | ${m.label} |\n`;
+  md += `\n---\n\n## Detailed remediation\n\n`;
+  for (const { c, m } of selected) {
+    md += `### ${c.id} — ${c.name} ${c.sources}\n\n`;
+    md += `- **Severity:** ${c.severity}\n- **Domain:** ${c.domain}\n- **Family:** ${c.family}\n`;
+    if (c.cia && c.cia.length) md += `- **CIA:** ${c.cia.join(', ')}\n`;
+    if (c.cwe) md += `- **CWE:** ${c.cwe}\n`;
+    md += `- **Languages:** ${c.languages.join(', ')}\n\n`;
+    md += `**What was found:** ${c.finding}\n`;
+    if (c.filePath) md += `**Location:** ${c.filePath}${c.lineNum ? `:${c.lineNum}` : ''}\n`;
+    md += `\n**Chosen mitigation:** ${m.label}\n\n${m.summary}\n\n`;
+    md += `**Artifact:** \`${m.artifact.file}\`\n\n\`\`\`${m.artifact.lang}\n${m.artifact.body}\n\`\`\`\n\n---\n\n`;
+  }
+  md += `## Legend\n\n`;
+  for (const l of LEGEND) md += `${l.mark} **${l.name}** (${l.year}) — ${l.desc}\n\n`;
+  return md;
+}
+
+function bundleJSON() {
+  const selected = CONTROLS.filter(c => c.id in state.selections).map(c => ({
+    id: c.id, name: c.name, domain: c.domain, family: c.family, severity: c.severity,
+    languages: c.languages, cia: c.cia, cwe: c.cwe, sources: c.sources,
+    finding: c.finding, filePath: c.filePath, lineNum: c.lineNum,
+    chosen: c.mitigations[state.selections[c.id]],
+  }));
+  return JSON.stringify({
+    generated: new Date().toISOString(),
+    reportType: "Code Review Report",
+    totalSelected: selected.length,
+    totalFindings: CONTROLS.length,
+    selections: selected,
+    legend: LEGEND
+  }, null, 2);
+}
+
+function downloadFile(name, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+document.getElementById('mDownload').addEventListener('click', () => {
+  if (!confirm('Download the remediation bundle as Markdown?\n\nThis does not modify any files on disk.')) return;
+  downloadFile('code-review-remediation-bundle.md', bundleMarkdown(), 'text/markdown');
+});
+document.getElementById('mJson').addEventListener('click', () => {
+  if (!confirm('Download the remediation bundle as JSON?')) return;
+  downloadFile('code-review-remediation-bundle.json', bundleJSON(), 'application/json');
+});
+document.getElementById('mCopy').addEventListener('click', () => {
+  navigator.clipboard.writeText(bundleMarkdown()).then(
+    () => { const b = document.getElementById('mCopy'); b.textContent = 'Copied!'; setTimeout(() => b.textContent = 'Copy Markdown', 1500); },
+    () => alert('Copy failed — try Download instead.')
+  );
+});
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+target/
+reports/
+*.pdb
+.DS_Store
+Thumbs.db
